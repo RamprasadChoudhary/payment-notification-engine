@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: payment-notification-engine
+
+  # ── Kafka ──────────────────────────────────────────────────────────────
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 1
+        retries: 5
+        compression.type: lz4
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        spring.json.trusted.packages: com.paymentengine.model
+        session.timeout.ms: 30000
+
+  # ── PostgreSQL (ledger-cg writes here) ───────────────────────────────────
+  datasource:
+    url: jdbc:postgresql://localhost:5432/payment_engine
+    username: payment_user
+    password: payment_pass
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  # ── Redis (idempotency keys + websocket-cg pub/sub) ──────────────────────
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+server:
+  port: 8080
+
+# ── Custom app config: topic names, partition counts, retry policy ────────
+payment-engine:
+  topics:
+    payment-events: payment.events
+    payment-dlq: payment.dlq
+  partitions:
+    payment-events: 12
+    payment-dlq: 3
+  retry:
+    max-attempts: 3
+    initial-interval-ms: 5000
+    multiplier: 2.0
+
+logging:
+  level:
+    com.paymentengine: INFO
+    org.apache.kafka: WARN
