@@ -102,8 +102,12 @@ public class PaymentLedger {
     @Column(name = "gateway_txn_id")
     private String gatewayTxnId;
 
+    /** Refund or dispute ID. Null for all other event types. */
+    @Column(name = "reference_id")
+    private String referenceId;
+
     /**
-     * Unique key = paymentId + "_" + eventType.
+     * Unique key = paymentId + "_" + eventType, plus "_" + referenceId for refunds and disputes.
      * The UNIQUE index above means if ledger-cg processes the same
      * Kafka event twice (at-least-once delivery), the second INSERT
      * hits a unique constraint and is silently ignored via:
@@ -142,6 +146,7 @@ public class PaymentLedger {
                 .eventType(event.getEventType())
                 .gateway(event.getGateway())
                 .gatewayTxnId(event.getGatewayTxnId())
+                .referenceId(event.getReferenceId())
                 .idempotencyKey(event.getIdempotencyKey())
                 .metadata(event.getMetadata())
                 .eventTimestamp(event.getTimestamp())
