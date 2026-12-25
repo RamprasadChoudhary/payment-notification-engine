@@ -26,7 +26,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | Part | Status |
 |---|---|
 | Data models and local infrastructure | Done |
-| Kafka producer and topic creation | Planned |
+| Kafka producer and topic creation | Done |
 | REST API | Planned |
 | `ledger-cg` | Planned |
 | `notification-cg` | Planned |
@@ -54,11 +54,21 @@ mvn spring-boot:run       # app on http://localhost:8080
 
 The credentials in `docker-compose.yml` and `application.yml` are for local development only.
 
+## Tests
+
+```bash
+mvn test
+```
+
+The tests start an in-memory Kafka broker, so Docker isn't needed.
+
 ## Project layout
 
 ```
 docker-compose.yml                  local Kafka, Redis and PostgreSQL
 src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/java/com/paymentengine/
+  config/                           typed settings, topic creation
+  producer/                         publishes events to Kafka
   model/                            event, ledger entity, dead-letter wrapper
 ```
