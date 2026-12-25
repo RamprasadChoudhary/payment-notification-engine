@@ -27,7 +27,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 |---|---|
 | Data models and local infrastructure | Done |
 | Kafka producer and topic creation | Done |
-| REST API | Planned |
+| REST API | Done |
 | `ledger-cg` | Planned |
 | `notification-cg` | Planned |
 | `websocket-cg` | Planned |
@@ -54,6 +54,34 @@ mvn spring-boot:run       # app on http://localhost:8080
 
 The credentials in `docker-compose.yml` and `application.yml` are for local development only.
 
+## API
+
+Both endpoints return `202 Accepted` once Kafka has stored the event. Invalid input returns `400` with the reasons, and `503` means Kafka did not confirm the event.
+
+There is no authentication yet, so don't expose the API publicly.
+
+### Create a payment
+
+```bash
+curl -X POST http://localhost:8080/api/payments \
+  -H 'Content-Type: application/json' \
+  -d '{"userId": "usr_1", "amount": 1500.50, "currency": "INR", "gateway": "razorpay", "metadata": {"orderId": "ord_1"}}'
+```
+
+This publishes `PAYMENT_INITIATED` and returns the new `paymentId`. Each call creates a new payment, so retrying a request can create a second one.
+
+### Add an event to a payment
+
+This stands in for gateway callbacks until a real gateway is connected. It doesn't check that the payment exists or that the state change is allowed.
+
+```bash
+curl -X POST http://localhost:8080/api/payments/<paymentId>/events \
+  -H 'Content-Type: application/json' \
+  -d '{"eventType": "PAYMENT_REFUNDED", "referenceId": "rfnd_1", "userId": "usr_1", "amount": 500, "currency": "INR", "gateway": "razorpay"}'
+```
+
+`eventType` is one of `PAYMENT_PROCESSING`, `PAYMENT_SUCCESS`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED` or `PAYMENT_DISPUTED`. Refunds and disputes need a `referenceId` that is unique within the payment. `gatewayTxnId` and `metadata` are optional.
+
 ## Tests
 
 ```bash
@@ -68,6 +96,7 @@ The tests start an in-memory Kafka broker, so Docker isn't needed.
 docker-compose.yml                  local Kafka, Redis and PostgreSQL
 src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/java/com/paymentengine/
+  api/                              REST endpoints and request validation
   config/                           typed settings, topic creation
   producer/                         publishes events to Kafka
   model/                            event, ledger entity, dead-letter wrapper

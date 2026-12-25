@@ -2,6 +2,11 @@ spring:
   application:
     name: payment-notification-engine
 
+  # Return errors as RFC 9457 problem details
+  mvc:
+    problemdetails:
+      enabled: true
+
   # ── Kafka ──────────────────────────────────────────────────────────────
   kafka:
     bootstrap-servers: localhost:9092
