@@ -26,8 +26,17 @@ public class DlqEnvelope {
      * The original event that could not be processed.
      * Full object preserved — so it can be replayed to payment.events
      * once the root cause is fixed, without losing any data.
+     * Null if the message could not be read as a PaymentEvent; see rawMessage.
      */
     private PaymentEvent originalEvent;
+
+    /** The message text, set only when it could not be read as a PaymentEvent. */
+    private String rawMessage;
+
+    /** Where the original message sits in Kafka. */
+    private String sourceTopic;
+    private int sourcePartition;
+    private long sourceOffset;
 
     /**
      * Which consumer group gave up on this event.
@@ -47,11 +56,11 @@ public class DlqEnvelope {
     /**
      * Short machine-readable error category.
      * Lets reconciliation-cg route alerts to the right team.
-     * e.g. "DOWNSTREAM_TIMEOUT", "DB_CONSTRAINT_VIOLATION", "DESERIALIZATION_ERROR"
+     * e.g. "DB_ERROR", "DB_CONSTRAINT_VIOLATION", "DESERIALIZATION_ERROR", "PROCESSING_ERROR"
      */
     private String errorCode;
 
-    /** Total number of attempts made before giving up. Always = MAX_RETRIES (3). */
+    /** Attempts made before giving up: normally 3, or 1 if retrying could not help. */
     private int retryCount;
 
     /** When the very first attempt failed. Useful for SLA tracking. */
@@ -61,22 +70,4 @@ public class DlqEnvelope {
     /** When the last retry failed. firstFailureAt to lastFailureAt = total retry window. */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Instant lastFailureAt;
-
-    // ── Factory method ──────────────────────────────────────────────────────
-
-    public static DlqEnvelope of(PaymentEvent originalEvent,
-                                 String failedConsumerGroup,
-                                 Exception lastException,
-                                 int retryCount,
-                                 Instant firstFailureAt) {
-        return DlqEnvelope.builder()
-                .originalEvent(originalEvent)
-                .failedConsumerGroup(failedConsumerGroup)
-                .errorMessage(lastException.getMessage())
-                .errorCode(lastException.getClass().getSimpleName())
-                .retryCount(retryCount)
-                .firstFailureAt(firstFailureAt)
-                .lastFailureAt(Instant.now())
-                .build();
-    }
 }
