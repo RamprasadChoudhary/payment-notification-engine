@@ -16,7 +16,7 @@ services:
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       # Local single-broker setup -> RF 1. Production would use RF 3 as we designed earlier.
-      CLUSTER_ID: payment-engine-cluster-01
+      CLUSTER_ID: "_D6Bo-mWR-2nGQAyjMOVjA"
     healthcheck:
       test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
       interval: 10s
