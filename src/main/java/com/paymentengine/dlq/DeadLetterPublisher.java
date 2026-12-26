@@ -17,6 +17,7 @@ import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer;
 import org.springframework.kafka.listener.RetryListener;
 import org.springframework.kafka.support.serializer.DeserializationException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -35,7 +36,7 @@ import java.util.concurrent.ExecutionException;
 @RequiredArgsConstructor
 public class DeadLetterPublisher implements ConsumerAwareRecordRecoverer, RetryListener {
 
-    /** Error code for database failures that a later attempt may not hit. */
+    /** Error code for PostgreSQL or Redis failures that a later attempt may not hit. */
     public static final String DB_ERROR = "DB_ERROR";
 
     private record Failures(long offset, Instant firstFailureAt, int attempts) {
@@ -106,7 +107,8 @@ public class DeadLetterPublisher implements ConsumerAwareRecordRecoverer, RetryL
         if (findCause(e, DataIntegrityViolationException.class) != null) {
             return "DB_CONSTRAINT_VIOLATION";
         }
-        if (findCause(e, DataAccessException.class) != null) {
+        // JPA reports a lost connection as a TransactionException.
+        if (findCause(e, DataAccessException.class) != null || findCause(e, TransactionException.class) != null) {
             return DB_ERROR;
         }
         return "PROCESSING_ERROR";

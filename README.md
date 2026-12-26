@@ -20,7 +20,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 - **Duplicates:** Kafka can deliver a message more than once. Every event carries an `idempotencyKey` that consumers use to skip repeats.
 - **Failures:** an event that fails 3 times goes to `payment.dlq`, along with the error and the consumer group that gave up.
   Retries wait 5 and then 10 seconds. Messages that can never succeed, such as invalid JSON, go there without retries.
-- **Recovery:** `reconciliation-cg` reads `payment.dlq`. It replays failed ledger writes once the database is back, and saves everything else to the `unresolved_failure` table for someone to check.
+- **Recovery:** `reconciliation-cg` reads `payment.dlq`. It replays ledger writes and notifications that failed because PostgreSQL or Redis was down, once they are back. It saves everything else to the `unresolved_failure` table for someone to check.
 - **Notifications:** `notification-cg` tells users about successful and failed payments, refunds and disputes. Redis remembers what was sent on each channel, so a retry doesn't repeat it. In rare cases, such as a crash right after sending, a message can still go out twice.
 - **Live updates:** `websocket-cg` passes each event through Redis pub/sub, so it reaches clients connected to any app instance. Updates are not retried; a client that reconnects gets the full history from the ledger.
 - **Audit trail:** the ledger is append-only. Rows are never updated or deleted.
@@ -97,6 +97,8 @@ docker exec payment-postgres psql -U payment_user -d payment_engine \
 ```
 
 Then send a `PAYMENT_SUCCESS` event for `usr_1` and open http://localhost:8025. Mailpit catches every email locally, so nothing reaches a real inbox. To send real email, set `spring.mail.*` and `payment-engine.notifications.email-from`.
+
+If the mail server or SMS provider keeps failing, the notification is saved to `unresolved_failure` and not sent again automatically.
 
 To add an SMS provider, replace `LoggingSmsSender` with another `NotificationSender`.
 

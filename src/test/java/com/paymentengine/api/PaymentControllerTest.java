@@ -70,8 +70,12 @@ class PaymentControllerTest {
 
     @Test
     void invalidEventsAreRejected() throws Exception {
-        send("/api/payments/pay_1/events", event("PAYMENT_REFUNDED", "null")).andExpect(status().isBadRequest());
-        send("/api/payments/pay_1/events", event("PAYMENT_INITIATED", "null")).andExpect(status().isBadRequest());
+        send("/api/payments/pay_1/events", event("PAYMENT_REFUNDED", "null"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.referenceId[0]").value("is required for refunds and disputes"));
+        send("/api/payments/pay_1/events", event("PAYMENT_INITIATED", "null"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.eventType").exists());
         send("/api/payments/pay_1/events", event("NOT_A_TYPE", "null")).andExpect(status().isBadRequest());
 
         verifyNoInteractions(producer);
