@@ -88,6 +88,9 @@ payment-engine:
   websocket:
     # Websites allowed to connect besides this app's own, e.g. ["http://localhost:3000"]
     allowed-origins: []
+  # API keys are secrets, so they come from environment variables, one per client:
+  #   PAYMENTENGINE_APIKEYS_<CLIENT>=<at least 32 random characters>
+  # Without any, every request is rejected.
 
 logging:
   level:

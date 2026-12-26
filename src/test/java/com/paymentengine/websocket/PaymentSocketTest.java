@@ -3,6 +3,7 @@ package com.paymentengine.websocket;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.paymentengine.EmbeddedPostgresConfig;
+import com.paymentengine.config.ApiKeyFilter;
 import com.paymentengine.model.PaymentEvent;
 import com.paymentengine.model.PaymentEventType;
 import com.paymentengine.producer.PaymentEventProducer;
@@ -48,12 +49,14 @@ import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
 
 /** Runs the real path: producer, Kafka, consumer, Redis, WebSocket client. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "payment-engine.api-keys.test=" + PaymentSocketTest.API_KEY)
 @Import(EmbeddedPostgresConfig.class)
 @EmbeddedKafka(bootstrapServersProperty = "spring.kafka.bootstrap-servers")
 @DirtiesContext
 class PaymentSocketTest {
 
+    static final String API_KEY = "test-key-0123456789-0123456789-0123";
     private static final int REDIS_PORT = TestSocketUtils.findAvailableTcpPort();
     private static RedisServer redisServer;
     private static boolean consumerReady;
@@ -167,12 +170,27 @@ class PaymentSocketTest {
 
     @Test
     void rejectsOtherWebsites() {
-        var headers = new WebSocketHttpHeaders();
+        WebSocketHttpHeaders headers = withKey();
         headers.setOrigin("https://evil.example");
 
+        assertRejected(headers, "403");
+    }
+
+    @Test
+    void rejectsClientsWithoutAnApiKey() {
+        assertRejected(new WebSocketHttpHeaders(), "401");
+    }
+
+    private void assertRejected(WebSocketHttpHeaders headers, String status) {
         assertThatThrownBy(() -> new StandardWebSocketClient()
                 .execute(new TextWebSocketHandler(), headers, uri("pay_1")).get(10, TimeUnit.SECONDS))
-                .hasStackTraceContaining("403");
+                .hasStackTraceContaining(status);
+    }
+
+    private static WebSocketHttpHeaders withKey() {
+        var headers = new WebSocketHttpHeaders();
+        headers.set(ApiKeyFilter.HEADER, API_KEY);
+        return headers;
     }
 
     private void publishUntilReceived(Client client, String paymentId) {
@@ -204,7 +222,7 @@ class PaymentSocketTest {
     private Client connect(String paymentId) throws Exception {
         Client client = new Client();
         client.session = new StandardWebSocketClient()
-                .execute(client, null, uri(paymentId)).get(10, TimeUnit.SECONDS);
+                .execute(client, withKey(), uri(paymentId)).get(10, TimeUnit.SECONDS);
         return client;
     }
 
