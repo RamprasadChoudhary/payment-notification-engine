@@ -28,3 +28,20 @@ jobs:
           cache: maven
       # The tests start their own Kafka, PostgreSQL, Redis and mail servers.
       - run: mvn --batch-mode --no-transfer-progress verify
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build --tag payment-notification-engine .
+      # Without settings the app must stop and name what is missing. This shows that Java, the jar
+      # and the prod profile work, without needing a database.
+      - name: Start the image without settings
+        run: |
+          if docker run --rm payment-notification-engine > output.txt 2>&1; then
+            echo "The app should have stopped"; exit 1
+          fi
+          grep "required but could not be resolved.*DATABASE_PASSWORD" output.txt || { cat output.txt; exit 1; }

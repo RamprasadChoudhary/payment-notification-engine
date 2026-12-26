@@ -11,6 +11,9 @@ spring:
     url: ${DATABASE_JDBC_URL}
     username: ${DATABASE_USERNAME}
     password: ${DATABASE_PASSWORD}
+  flyway:
+    # An unexpected database that already has tables must be looked at by a person
+    baseline-on-migrate: false
   data:
     redis:
       host: ${REDIS_HOST}
