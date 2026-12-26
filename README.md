@@ -111,6 +111,8 @@ docker exec payment-postgres psql -U payment_user -d payment_engine \
 
 Then send a `PAYMENT_SUCCESS` event for `usr_1` and open http://localhost:8025. Mailpit catches every email locally, so nothing reaches a real inbox. To send real email, set `spring.mail.*` and `payment-engine.notifications.email-from`.
 
+Events older than 24 hours are still recorded in the ledger, but users aren't notified about them. This avoids messages about old payments when `notification-cg` runs for the first time or catches up after a long outage. Change the limit with `payment-engine.notifications.max-age`.
+
 If the mail server or SMS provider keeps failing, the notification is saved to `unresolved_failure` and not sent again automatically.
 
 To add an SMS provider, replace `LoggingSmsSender` with another `NotificationSender`.

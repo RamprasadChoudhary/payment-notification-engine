@@ -85,6 +85,8 @@ payment-engine:
     multiplier: 2.0
   notifications:
     email-from: payments@example.com
+    # Users are not told about events older than this, e.g. on the first run or after a long outage
+    max-age: 24h
   websocket:
     # Websites allowed to connect besides this app's own, e.g. ["http://localhost:3000"]
     allowed-origins: []
