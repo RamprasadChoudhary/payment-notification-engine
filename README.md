@@ -32,6 +32,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | Data models and local infrastructure | Done |
 | Kafka producer and topic creation | Done |
 | REST API | Done |
+| API key authentication | Done |
 | `ledger-cg` | Done |
 | `notification-cg` | Email done; SMS is only logged until a provider is chosen |
 | `websocket-cg` | Done |
@@ -54,21 +55,32 @@ You need JDK 17 or later, Maven and Docker.
 
 ```bash
 docker compose up -d      # Kafka :9092, Redis :6379, PostgreSQL :5432, Mailpit :8025
+export PAYMENTENGINE_APIKEYS_LOCAL=$(openssl rand -hex 32)   # the key for your requests
 mvn spring-boot:run       # app on http://localhost:8080
 ```
 
 The credentials in `docker-compose.yml` and `application.yml` are for local development only.
 
+To call the app from another terminal, set `PAYMENTENGINE_APIKEYS_LOCAL` there to the same value.
+
 ## API
 
 Both endpoints return `202 Accepted` once Kafka has stored the event. Invalid input returns `400` with the reasons, and `503` means Kafka did not confirm the event.
 
-There is no authentication yet, so don't expose the API publicly.
+### Authentication
+
+Every request, including WebSocket connections, needs an API key in the `X-API-Key` header. Without a valid one the answer is `401`.
+
+- **Adding a client:** set `PAYMENTENGINE_APIKEYS_<CLIENT>` to at least 32 random characters, for example from `openssl rand -hex 32`, and restart. With no keys set, every request is rejected.
+- **Changing a key:** add the new one under a second name, move the client over, then remove the old one.
+- **Access:** every key can do everything, for every payment. Keys are for your own backend services, so never put one in a browser or mobile app.
+- **HTTPS:** the app itself serves plain HTTP. Put it behind HTTPS in production, or keys can be read on the way.
 
 ### Create a payment
 
 ```bash
 curl -X POST http://localhost:8080/api/payments \
+  -H "X-API-Key: $PAYMENTENGINE_APIKEYS_LOCAL" \
   -H 'Content-Type: application/json' \
   -d '{"userId": "usr_1", "amount": 1500.50, "currency": "INR", "gateway": "razorpay", "metadata": {"orderId": "ord_1"}}'
 ```
@@ -81,6 +93,7 @@ This stands in for gateway callbacks until a real gateway is connected. It doesn
 
 ```bash
 curl -X POST http://localhost:8080/api/payments/<paymentId>/events \
+  -H "X-API-Key: $PAYMENTENGINE_APIKEYS_LOCAL" \
   -H 'Content-Type: application/json' \
   -d '{"eventType": "PAYMENT_REFUNDED", "referenceId": "rfnd_1", "userId": "usr_1", "amount": 500, "currency": "INR", "gateway": "razorpay"}'
 ```
@@ -110,12 +123,11 @@ Connect to `ws://localhost:8080/ws/payments/<paymentId>` to follow a payment. Yo
 {"eventId": "…", "paymentId": "pay_…", "eventType": "PAYMENT_SUCCESS", "amount": 1500.50, "currency": "INR", "referenceId": null, "timestamp": "2026-01-01T10:00:00Z"}
 ```
 
-For example, with Node.js: `npx wscat -c ws://localhost:8080/ws/payments/<paymentId>`
+For example, with Node.js: `npx wscat -H "X-API-Key: $PAYMENTENGINE_APIKEYS_LOCAL" -c ws://localhost:8080/ws/payments/<paymentId>`
 
 - The same event can arrive twice, so ignore an `eventId` you have already seen.
 - Reconnect if the connection closes. The server closes it if live updates can't be started, for example when Redis is down.
-- There is no login: anyone who knows a `paymentId` can follow that payment.
-- Browsers can connect only from the app's own address. List other websites in `payment-engine.websocket.allowed-origins`.
+- Browsers can't connect directly, because they can't send the `X-API-Key` header on a WebSocket. Connect from your backend and pass the updates on.
 
 ## Tests
 
@@ -148,7 +160,7 @@ docker-compose.yml                  local Kafka, Redis, PostgreSQL and Mailpit
 src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/java/com/paymentengine/
   api/                              REST endpoints and request validation
-  config/                           typed settings, topic creation
+  config/                           typed settings, API keys, topic creation
   dlq/                              moves failed messages to payment.dlq
   ledger/                           ledger-cg: writes events to PostgreSQL
   notification/                     notification-cg: sends email and SMS

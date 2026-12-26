@@ -1,5 +1,7 @@
 package com.paymentengine.api;
 
+import com.paymentengine.config.ApiKeyFilter;
+import com.paymentengine.config.PaymentEngineProperties;
 import com.paymentengine.model.PaymentEvent;
 import com.paymentengine.model.PaymentEventType;
 import com.paymentengine.producer.PaymentEventProducer;
@@ -7,6 +9,7 @@ import com.paymentengine.producer.PaymentPublishException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
@@ -20,12 +23,16 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(PaymentController.class)
+@WebMvcTest(controllers = PaymentController.class,
+        properties = "payment-engine.api-keys.test=" + PaymentControllerTest.API_KEY)
+@EnableConfigurationProperties(PaymentEngineProperties.class)
 class PaymentControllerTest {
 
+    static final String API_KEY = "test-key-0123456789-0123456789-0123";
     private static final String PAYMENT = """
             {"userId": "usr_1", "amount": 1500.50, "currency": "INR", "gateway": "razorpay"}""";
 
@@ -82,6 +89,20 @@ class PaymentControllerTest {
     }
 
     @Test
+    void rejectsRequestsWithoutAValidKey() throws Exception {
+        mvc.perform(post("/api/payments").contentType(MediaType.APPLICATION_JSON).content(PAYMENT))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").exists());
+        mvc.perform(post("/api/payments/pay_1/events").header(ApiKeyFilter.HEADER, "wrong")
+                        .contentType(MediaType.APPLICATION_JSON).content(event("PAYMENT_SUCCESS", "null")))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(producer);
+    }
+
+    @Test
     void returns503WhenKafkaDoesNotConfirm() throws Exception {
         doThrow(new PaymentPublishException("down", null)).when(producer).publish(any());
 
@@ -89,7 +110,8 @@ class PaymentControllerTest {
     }
 
     private ResultActions send(String path, String body) throws Exception {
-        return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+        return mvc.perform(post(path).header(ApiKeyFilter.HEADER, API_KEY)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
     private PaymentEvent publishedEvent() {
