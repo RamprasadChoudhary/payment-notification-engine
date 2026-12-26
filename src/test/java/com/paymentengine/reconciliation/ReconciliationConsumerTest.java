@@ -111,7 +111,10 @@ class ReconciliationConsumerTest {
     }
 
     private List<Map<String, Object>> unresolvedContaining(String text) {
-        return jdbcClient.sql("SELECT * FROM unresolved_failure WHERE position(? IN envelope) > 0")
+        // Other consumer groups report unreadable messages too.
+        return jdbcClient.sql("""
+                SELECT * FROM unresolved_failure
+                WHERE position(? IN envelope) > 0 AND failed_consumer_group = 'ledger-cg'""")
                 .param(text).query().listOfRows();
     }
 
