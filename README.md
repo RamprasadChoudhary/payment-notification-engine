@@ -21,6 +21,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 - **Failures:** an event that fails 3 times goes to `payment.dlq`, along with the error and the consumer group that gave up.
   Retries wait 5 and then 10 seconds. Messages that can never succeed, such as invalid JSON, go there without retries.
 - **Recovery:** `reconciliation-cg` reads `payment.dlq`. It replays failed ledger writes once the database is back, and saves everything else to the `unresolved_failure` table for someone to check.
+- **Notifications:** `notification-cg` tells users about successful and failed payments, refunds and disputes. Redis remembers what was sent on each channel, so a retry doesn't repeat it. In rare cases, such as a crash right after sending, a message can still go out twice.
 - **Audit trail:** the ledger is append-only. Rows are never updated or deleted.
 
 ## Status
@@ -31,7 +32,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | Kafka producer and topic creation | Done |
 | REST API | Done |
 | `ledger-cg` | Done |
-| `notification-cg` | Planned |
+| `notification-cg` | Email done; SMS is only logged until a provider is chosen |
 | `websocket-cg` | Planned |
 | Retries and dead-letter queue | Done |
 | `reconciliation-cg` | Done |
@@ -51,7 +52,7 @@ A payment can have several refunds or disputes, for example two partial refunds.
 You need JDK 17 or later, Maven and Docker.
 
 ```bash
-docker compose up -d      # Kafka :9092, Redis :6379, PostgreSQL :5432
+docker compose up -d      # Kafka :9092, Redis :6379, PostgreSQL :5432, Mailpit :8025
 mvn spring-boot:run       # app on http://localhost:8080
 ```
 
@@ -85,13 +86,26 @@ curl -X POST http://localhost:8080/api/payments/<paymentId>/events \
 
 `eventType` is one of `PAYMENT_PROCESSING`, `PAYMENT_SUCCESS`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED` or `PAYMENT_DISPUTED`. Refunds and disputes need a `referenceId` that is unique within the payment. `gatewayTxnId` and `metadata` are optional.
 
+## Notifications
+
+Events carry only a `userId`, so `notification-cg` looks up the address in the `user_contact` table. Users who aren't in it get no notification, and a warning is logged. Nothing fills this table yet, so add a row yourself:
+
+```bash
+docker exec payment-postgres psql -U payment_user -d payment_engine \
+  -c "INSERT INTO user_contact (user_id, email, phone) VALUES ('usr_1', 'usr_1@example.com', '+910000000000')"
+```
+
+Then send a `PAYMENT_SUCCESS` event for `usr_1` and open http://localhost:8025. Mailpit catches every email locally, so nothing reaches a real inbox. To send real email, set `spring.mail.*` and `payment-engine.notifications.email-from`.
+
+To add an SMS provider, replace `LoggingSmsSender` with another `NotificationSender`.
+
 ## Tests
 
 ```bash
 mvn test
 ```
 
-The tests start their own Kafka broker and PostgreSQL, so Docker isn't needed.
+The tests start their own Kafka, PostgreSQL, Redis and mail servers, so Docker isn't needed.
 
 ## Inspecting failed messages
 
@@ -110,13 +124,14 @@ docker exec payment-postgres psql -U payment_user -d payment_engine \
 ## Project layout
 
 ```
-docker-compose.yml                  local Kafka, Redis and PostgreSQL
+docker-compose.yml                  local Kafka, Redis, PostgreSQL and Mailpit
 src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/java/com/paymentengine/
   api/                              REST endpoints and request validation
   config/                           typed settings, topic creation
   dlq/                              moves failed messages to payment.dlq
   ledger/                           ledger-cg: writes events to PostgreSQL
+  notification/                     notification-cg: sends email and SMS
   producer/                         publishes events to Kafka
   reconciliation/                   reconciliation-cg: replays or records failures
   model/                            events, database entities, dead-letter wrapper

@@ -135,7 +135,9 @@ class DeadLetterPublisherTest {
             consumer.subscribe(List.of("payment.dlq"));
             await().atMost(Duration.ofSeconds(20)).until(() -> {
                 for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(200))) {
-                    if (key.equals(record.key())) {
+                    // Other consumer groups report unreadable messages too.
+                    if (key.equals(record.key())
+                            && record.value().contains("\"failedConsumerGroup\":\"ledger-cg\"")) {
                         letters.add(record.value());
                     }
                 }

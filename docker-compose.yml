@@ -29,6 +29,14 @@ services:
     ports:
       - "6379:6379"
 
+  # Catches all outgoing email. Read it at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: payment-mailpit
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
   postgres:
     image: postgres:16-alpine
     container_name: payment-postgres
