@@ -20,6 +20,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 - **Duplicates:** Kafka can deliver a message more than once. Every event carries an `idempotencyKey` that consumers use to skip repeats.
 - **Failures:** an event that fails 3 times goes to `payment.dlq`, along with the error and the consumer group that gave up.
   Retries wait 5 and then 10 seconds. Messages that can never succeed, such as invalid JSON, go there without retries.
+- **Recovery:** `reconciliation-cg` reads `payment.dlq`. It replays failed ledger writes once the database is back, and saves everything else to the `unresolved_failure` table for someone to check.
 - **Audit trail:** the ledger is append-only. Rows are never updated or deleted.
 
 ## Status
@@ -33,7 +34,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | `notification-cg` | Planned |
 | `websocket-cg` | Planned |
 | Retries and dead-letter queue | Done |
-| `reconciliation-cg` | Planned |
+| `reconciliation-cg` | Done |
 
 ## Payment states
 
@@ -99,7 +100,12 @@ docker exec payment-kafka kafka-console-consumer \
   --bootstrap-server localhost:9092 --topic payment.dlq --from-beginning
 ```
 
-Each message holds the original event, the consumer group that failed, the error and the number of attempts. Nothing replays them automatically yet; that is the job of `reconciliation-cg`. Until then, an event that `ledger-cg` gave up on is missing from the ledger.
+Each message holds the original event, the consumer group that failed, the error and the number of attempts. To list the failures that need a person:
+
+```bash
+docker exec payment-postgres psql -U payment_user -d payment_engine \
+  -c "SELECT id, recorded_at, failed_consumer_group, error_code, envelope FROM unresolved_failure ORDER BY id"
+```
 
 ## Project layout
 
@@ -112,5 +118,6 @@ src/main/java/com/paymentengine/
   dlq/                              moves failed messages to payment.dlq
   ledger/                           ledger-cg: writes events to PostgreSQL
   producer/                         publishes events to Kafka
-  model/                            event, ledger entity, dead-letter wrapper
+  reconciliation/                   reconciliation-cg: replays or records failures
+  model/                            events, database entities, dead-letter wrapper
 ```

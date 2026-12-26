@@ -18,9 +18,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LedgerConsumer {
 
+    public static final String GROUP_ID = "ledger-cg";
+
     private final LedgerRepository repository;
 
-    @KafkaListener(groupId = "ledger-cg", topics = "${payment-engine.topics.payment-events}")
+    @KafkaListener(groupId = GROUP_ID, topics = "${payment-engine.topics.payment-events}")
     void onPaymentEvent(PaymentEvent event) {
         if (repository.append(PaymentLedger.fromEvent(event))) {
             log.info("Recorded {} for {}", event.getEventType(), event.getPaymentId());
