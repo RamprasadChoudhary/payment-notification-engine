@@ -9,7 +9,7 @@ Built with Java 17, Spring Boot 3.3, Apache Kafka, Redis and PostgreSQL.
 ```
 Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ ledger-cg ─────────▶ PostgreSQL
                                                 ├──▶ notification-cg ───▶ email / SMS
-                                                └──▶ websocket-cg ──────▶ Redis pub/sub
+                                                └──▶ websocket-cg ──────▶ Redis pub/sub ──▶ WebSocket clients
                                                           │
                                             fails 3 times │
                                                           ▼
@@ -22,6 +22,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
   Retries wait 5 and then 10 seconds. Messages that can never succeed, such as invalid JSON, go there without retries.
 - **Recovery:** `reconciliation-cg` reads `payment.dlq`. It replays failed ledger writes once the database is back, and saves everything else to the `unresolved_failure` table for someone to check.
 - **Notifications:** `notification-cg` tells users about successful and failed payments, refunds and disputes. Redis remembers what was sent on each channel, so a retry doesn't repeat it. In rare cases, such as a crash right after sending, a message can still go out twice.
+- **Live updates:** `websocket-cg` passes each event through Redis pub/sub, so it reaches clients connected to any app instance. Updates are not retried; a client that reconnects gets the full history from the ledger.
 - **Audit trail:** the ledger is append-only. Rows are never updated or deleted.
 
 ## Status
@@ -33,7 +34,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | REST API | Done |
 | `ledger-cg` | Done |
 | `notification-cg` | Email done; SMS is only logged until a provider is chosen |
-| `websocket-cg` | Planned |
+| `websocket-cg` | Done |
 | Retries and dead-letter queue | Done |
 | `reconciliation-cg` | Done |
 
@@ -99,6 +100,21 @@ Then send a `PAYMENT_SUCCESS` event for `usr_1` and open http://localhost:8025. 
 
 To add an SMS provider, replace `LoggingSmsSender` with another `NotificationSender`.
 
+## Live updates
+
+Connect to `ws://localhost:8080/ws/payments/<paymentId>` to follow a payment. You first get everything already in the ledger, then each new event as it happens:
+
+```json
+{"eventId": "…", "paymentId": "pay_…", "eventType": "PAYMENT_SUCCESS", "amount": 1500.50, "currency": "INR", "referenceId": null, "timestamp": "2026-01-01T10:00:00Z"}
+```
+
+For example, with Node.js: `npx wscat -c ws://localhost:8080/ws/payments/<paymentId>`
+
+- The same event can arrive twice, so ignore an `eventId` you have already seen.
+- Reconnect if the connection closes. The server closes it if live updates can't be started, for example when Redis is down.
+- There is no login: anyone who knows a `paymentId` can follow that payment.
+- Browsers can connect only from the app's own address. List other websites in `payment-engine.websocket.allowed-origins`.
+
 ## Tests
 
 ```bash
@@ -134,5 +150,6 @@ src/main/java/com/paymentengine/
   notification/                     notification-cg: sends email and SMS
   producer/                         publishes events to Kafka
   reconciliation/                   reconciliation-cg: replays or records failures
+  websocket/                        websocket-cg: pushes live updates to clients
   model/                            events, database entities, dead-letter wrapper
 ```
