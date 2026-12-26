@@ -4,6 +4,8 @@ An event-driven backend that records payment activity and notifies users about i
 
 Built with Java 17, Spring Boot 3.3, Apache Kafka, Redis and PostgreSQL.
 
+For how each part works inside, see the [technical guide](docs/technical-guide.md).
+
 ## How it works
 
 ```
@@ -228,6 +230,7 @@ docker exec payment-postgres psql -U payment_user -d payment_engine \
 
 ```
 Dockerfile                          production image
+docs/technical-guide.md             how each part works
 docker-compose.yml                  local Kafka, Redis, PostgreSQL and Mailpit
 src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/resources/application-prod.yml  settings from environment variables
