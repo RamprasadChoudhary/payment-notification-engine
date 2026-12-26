@@ -85,6 +85,9 @@ payment-engine:
     multiplier: 2.0
   notifications:
     email-from: payments@example.com
+  websocket:
+    # Websites allowed to connect besides this app's own, e.g. ["http://localhost:3000"]
+    allowed-origins: []
 
 logging:
   level:
