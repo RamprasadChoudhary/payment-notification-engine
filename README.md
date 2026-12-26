@@ -123,6 +123,8 @@ mvn test
 
 The tests start their own Kafka, PostgreSQL, Redis and mail servers, so Docker isn't needed.
 
+GitHub Actions runs them on every pull request and on every push to `main`.
+
 ## Inspecting failed messages
 
 ```bash
