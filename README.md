@@ -65,7 +65,7 @@ To call the app from another terminal, set `PAYMENTENGINE_APIKEYS_LOCAL` there t
 
 ## API
 
-Both endpoints return `202 Accepted` once Kafka has stored the event. Invalid input returns `400` with the reasons, and `503` means Kafka did not confirm the event.
+The payment endpoints return `202 Accepted` once Kafka has stored the event. Invalid input returns `400` with the reasons, and `503` means Kafka or the database is unavailable, so try again later.
 
 ### Authentication
 
@@ -73,7 +73,7 @@ Every request, including WebSocket connections, needs an API key in the `X-API-K
 
 - **Adding a client:** set `PAYMENTENGINE_APIKEYS_<CLIENT>` to at least 32 random characters, for example from `openssl rand -hex 32`, and restart. With no keys set, every request is rejected.
 - **Changing a key:** add the new one under a second name, move the client over, then remove the old one.
-- **Access:** every key can do everything, for every payment. Keys are for your own backend services, so never put one in a browser or mobile app.
+- **Access:** every key can do everything, for every payment and every user's contact details. Keys are for your own backend services, so never put one in a browser or mobile app.
 - **HTTPS:** the app itself serves plain HTTP. Put it behind HTTPS in production, or keys can be read on the way.
 
 ### Create a payment
@@ -100,16 +100,26 @@ curl -X POST http://localhost:8080/api/payments/<paymentId>/events \
 
 `eventType` is one of `PAYMENT_PROCESSING`, `PAYMENT_SUCCESS`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED` or `PAYMENT_DISPUTED`. Refunds and disputes need a `referenceId` that is unique within the payment. `gatewayTxnId` and `metadata` are optional.
 
-## Notifications
+### Save a user's contact details
 
-Events carry only a `userId`, so `notification-cg` looks up the address in the `user_contact` table. Users who aren't in it get no notification, and a warning is logged. Nothing fills this table yet, so add a row yourself:
+Tells the app where to send a user's notifications. Call it when a user signs up or changes their details.
 
 ```bash
-docker exec payment-postgres psql -U payment_user -d payment_engine \
-  -c "INSERT INTO user_contact (user_id, email, phone) VALUES ('usr_1', 'usr_1@example.com', '+910000000000')"
+curl -X PUT http://localhost:8080/api/users/usr_1/contact \
+  -H "X-API-Key: $PAYMENTENGINE_APIKEYS_LOCAL" \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "usr_1@example.com", "phone": "+919876543210"}'
 ```
 
-Then send a `PAYMENT_SUCCESS` event for `usr_1` and open http://localhost:8025. Mailpit catches every email locally, so nothing reaches a real inbox. To send real email, set `spring.mail.*` and `payment-engine.notifications.email-from`.
+This replaces everything saved for the user, so leaving out `email` or `phone` removes it. At least one is required, and `phone` must be in international format. The response shows what is now saved.
+
+To remove a user's details, send `DELETE` to the same address. It returns `204`, even if nothing was saved.
+
+## Notifications
+
+Events carry only a `userId`, so `notification-cg` looks up the address in the `user_contact` table. Users who aren't in it get no notification, and a warning is logged. Your own services fill it through the [contact endpoint](#save-a-users-contact-details).
+
+To try it, save a contact for `usr_1`, then send a `PAYMENT_SUCCESS` event for `usr_1` and open http://localhost:8025. Mailpit catches every email locally, so nothing reaches a real inbox. To send real email, set `spring.mail.*` and `payment-engine.notifications.email-from`.
 
 Events older than 24 hours are still recorded in the ledger, but users aren't notified about them. This avoids messages about old payments when `notification-cg` runs for the first time or catches up after a long outage. Change the limit with `payment-engine.notifications.max-age`.
 
