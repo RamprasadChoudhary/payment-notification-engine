@@ -64,6 +64,19 @@ class LedgerConsumerTest {
     }
 
     @Test
+    void findsWhatAPaymentWasCreatedWith() {
+        producer.publish(event("pay_find", PaymentEventType.PAYMENT_INITIATED, null));
+        producer.publish(event("pay_find", PaymentEventType.PAYMENT_SUCCESS, null));
+        awaitTypes("pay_find", "PAYMENT_INITIATED", "PAYMENT_SUCCESS");
+
+        InitiatedPayment payment = repository.findInitiated("pay_find").orElseThrow();
+        assertThat(payment.userId()).isEqualTo("usr_1");
+        assertThat(payment.amount()).isEqualByComparingTo("1500.50");
+        assertThat(payment.currency()).isEqualTo("INR");
+        assertThat(repository.findInitiated("pay_missing")).isEmpty();
+    }
+
+    @Test
     void skipsDuplicates() {
         PaymentEvent success = event("pay_dup", PaymentEventType.PAYMENT_SUCCESS, null);
         producer.publish(success);

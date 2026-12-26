@@ -93,6 +93,9 @@ payment-engine:
   # API keys are secrets, so they come from environment variables, one per client:
   #   PAYMENTENGINE_APIKEYS_<CLIENT>=<at least 32 random characters>
   # Without any, every request is rejected.
+  #
+  # The Razorpay webhook secret is set the same way. While changing it, list the new and the old one:
+  #   PAYMENTENGINE_RAZORPAY_WEBHOOKSECRETS=<new>,<old>
 
 logging:
   level:
