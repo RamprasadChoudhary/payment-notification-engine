@@ -19,6 +19,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 - **Ordering:** events are keyed by `paymentId`, so all events for one payment stay in order on one partition.
 - **Duplicates:** Kafka can deliver a message more than once. Every event carries an `idempotencyKey` that consumers use to skip repeats.
 - **Failures:** an event that fails 3 times goes to `payment.dlq`, along with the error and the consumer group that gave up.
+  This isn't built yet. For now, `ledger-cg` retries database failures until they succeed, which holds up that partition. It logs and skips messages it can never store.
 - **Audit trail:** the ledger is append-only. Rows are never updated or deleted.
 
 ## Status
@@ -28,7 +29,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | Data models and local infrastructure | Done |
 | Kafka producer and topic creation | Done |
 | REST API | Done |
-| `ledger-cg` | Planned |
+| `ledger-cg` | Done |
 | `notification-cg` | Planned |
 | `websocket-cg` | Planned |
 | Retries, dead-letter queue and `reconciliation-cg` | Planned |
@@ -88,7 +89,7 @@ curl -X POST http://localhost:8080/api/payments/<paymentId>/events \
 mvn test
 ```
 
-The tests start an in-memory Kafka broker, so Docker isn't needed.
+The tests start their own Kafka broker and PostgreSQL, so Docker isn't needed.
 
 ## Project layout
 
@@ -98,6 +99,7 @@ src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/java/com/paymentengine/
   api/                              REST endpoints and request validation
   config/                           typed settings, topic creation
+  ledger/                           ledger-cg: writes events to PostgreSQL
   producer/                         publishes events to Kafka
   model/                            event, ledger entity, dead-letter wrapper
 ```
