@@ -35,6 +35,9 @@ import java.util.concurrent.ExecutionException;
 @RequiredArgsConstructor
 public class DeadLetterPublisher implements ConsumerAwareRecordRecoverer, RetryListener {
 
+    /** Error code for database failures that a later attempt may not hit. */
+    public static final String DB_ERROR = "DB_ERROR";
+
     private record Failures(long offset, Instant firstFailureAt, int attempts) {
     }
 
@@ -104,7 +107,7 @@ public class DeadLetterPublisher implements ConsumerAwareRecordRecoverer, RetryL
             return "DB_CONSTRAINT_VIOLATION";
         }
         if (findCause(e, DataAccessException.class) != null) {
-            return "DB_ERROR";
+            return DB_ERROR;
         }
         return "PROCESSING_ERROR";
     }
