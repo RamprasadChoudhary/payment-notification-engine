@@ -69,10 +69,16 @@ public class PaymentEvent {
     private String gatewayTxnId;
 
     /**
+     * Identifies one refund or dispute, e.g. "rfnd_1". Required for those events
+     * because a payment can have several; null for all other event types.
+     */
+    private String referenceId;
+
+    /**
      * Idempotency key for consumer-side deduplication.
      *
-     * Format: "{paymentId}_{eventType}"
-     * Example: "pay_abc123_PAYMENT_SUCCESS"
+     * Format: "{paymentId}_{eventType}", plus "_{referenceId}" for refunds and disputes.
+     * Examples: "pay_abc123_PAYMENT_SUCCESS", "pay_abc123_PAYMENT_REFUNDED_rfnd_1"
      *
      * Before any consumer takes action, it checks Redis for this key.
      * If found, the message was already processed — skip it silently.
@@ -112,7 +118,18 @@ public class PaymentEvent {
                                   PaymentEventType eventType,
                                   String gateway,
                                   String gatewayTxnId,
+                                  String referenceId,
                                   Map<String, Object> metadata) {
+        String idempotencyKey = paymentId + "_" + eventType.name();
+        if (eventType.isRepeatable()) {
+            if (referenceId == null || referenceId.isBlank()) {
+                throw new IllegalArgumentException(eventType + " requires a referenceId");
+            }
+            idempotencyKey += "_" + referenceId;
+        } else {
+            referenceId = null;
+        }
+
         return PaymentEvent.builder()
                 .eventId(UUID.randomUUID().toString())
                 .paymentId(paymentId)
@@ -122,7 +139,8 @@ public class PaymentEvent {
                 .eventType(eventType)
                 .gateway(gateway)
                 .gatewayTxnId(gatewayTxnId)
-                .idempotencyKey(paymentId + "_" + eventType.name())
+                .referenceId(referenceId)
+                .idempotencyKey(idempotencyKey)
                 .timestamp(Instant.now())
                 .metadata(metadata)
                 .build();

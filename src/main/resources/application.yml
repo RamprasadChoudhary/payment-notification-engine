@@ -2,6 +2,11 @@ spring:
   application:
     name: payment-notification-engine
 
+  # Return errors as RFC 9457 problem details
+  mvc:
+    problemdetails:
+      enabled: true
+
   # ── Kafka ──────────────────────────────────────────────────────────────
   kafka:
     bootstrap-servers: localhost:9092
@@ -14,6 +19,10 @@ spring:
         max.in.flight.requests.per.connection: 1
         retries: 5
         compression.type: lz4
+        # Fail within about 20s when Kafka is down instead of the 2-3 minute default
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
     consumer:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
