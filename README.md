@@ -92,7 +92,7 @@ The image uses the `prod` profile, which takes its settings from environment var
 
 - **HTTPS:** the app serves plain HTTP, so put it behind your host's HTTPS proxy.
 - **Health checks:** use a TCP check on the port. HTTP checks get a `401`, because every path needs an API key.
-- **Database tables:** the app creates and extends them at startup, so its database user needs permission to do that.
+- **Database tables:** the app applies new [migrations](#changing-the-database) at startup, so its database user needs permission to create and change tables.
 
 ## API
 
@@ -194,6 +194,12 @@ For example, with Node.js: `npx wscat -H "X-API-Key: $PAYMENTENGINE_APIKEYS_LOCA
 - Reconnect if the connection closes. The server closes it if live updates can't be started, for example when Redis is down.
 - Browsers can't connect directly, because they can't send the `X-API-Key` header on a WebSocket. Connect from your backend and pass the updates on.
 
+## Changing the database
+
+Flyway creates and changes the tables with the SQL files in `src/main/resources/db/migration`, and records in `flyway_schema_history` which ones have run. To change a table, add a file with the next number, such as `V2__add_payment_country.sql`, and update the entity to match. The app doesn't start if the two don't fit.
+
+Never edit a file that is already merged: databases that ran the old version would refuse to start.
+
 ## Tests
 
 ```bash
@@ -202,7 +208,7 @@ mvn test
 
 The tests start their own Kafka, PostgreSQL, Redis and mail servers, so Docker isn't needed.
 
-GitHub Actions runs them on every pull request and on every push to `main`.
+GitHub Actions runs them on every pull request and on every push to `main`, and checks that the Docker image builds and starts.
 
 ## Inspecting failed messages
 
@@ -225,6 +231,7 @@ Dockerfile                          production image
 docker-compose.yml                  local Kafka, Redis, PostgreSQL and Mailpit
 src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/resources/application-prod.yml  settings from environment variables
+src/main/resources/db/migration/    database changes, applied in order
 src/main/java/com/paymentengine/
   api/                              REST endpoints and request validation
   config/                           typed settings, API keys, topic creation
