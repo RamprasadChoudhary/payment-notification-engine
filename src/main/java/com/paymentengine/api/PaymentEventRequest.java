@@ -1,7 +1,6 @@
 package com.paymentengine.api;
 
 import com.paymentengine.model.PaymentEventType;
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,6 +15,7 @@ import java.util.Map;
  * Body of POST /api/payments/{paymentId}/events. Limits match the payment_ledger columns.
  * For a refund or dispute, amount is the amount refunded or disputed.
  */
+@ValidEventRequest
 public record PaymentEventRequest(
         @NotNull PaymentEventType eventType,
         @NotBlank @Size(max = 100) String userId,
@@ -25,14 +25,4 @@ public record PaymentEventRequest(
         @Size(max = 100) String gatewayTxnId,
         @Size(max = 100) String referenceId,
         Map<String, Object> metadata) {
-
-    @AssertTrue(message = "referenceId is required for refunds and disputes")
-    boolean isReferenceIdPresentWhenNeeded() {
-        return eventType == null || !eventType.isRepeatable() || (referenceId != null && !referenceId.isBlank());
-    }
-
-    @AssertTrue(message = "PAYMENT_INITIATED is only created by POST /api/payments")
-    boolean isFollowUpEvent() {
-        return eventType != PaymentEventType.PAYMENT_INITIATED;
-    }
 }
