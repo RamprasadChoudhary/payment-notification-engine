@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Appends rows to payment_ledger. Uses SQL rather than JPA save() because JPA has no
@@ -51,6 +52,17 @@ public class LedgerRepository {
                 .param("eventTimestamp", toUtc(row.getEventTimestamp()))
                 .param("persistedAt", toUtc(row.getPersistedAt()))
                 .update() == 1;
+    }
+
+    /** Empty if the payment does not exist or ledger-cg has not written it yet. */
+    public Optional<InitiatedPayment> findInitiated(String paymentId) {
+        return jdbcClient.sql("""
+                        SELECT user_id, amount, currency FROM payment_ledger
+                        WHERE payment_id = :paymentId AND event_type = 'PAYMENT_INITIATED'
+                        """)
+                .param("paymentId", paymentId)
+                .query(InitiatedPayment.class)
+                .optional();
     }
 
     private String toJson(Map<String, Object> metadata) {

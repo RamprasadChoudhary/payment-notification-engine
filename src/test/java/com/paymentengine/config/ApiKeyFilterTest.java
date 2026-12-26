@@ -6,6 +6,7 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +39,17 @@ class ApiKeyFilterTest {
     }
 
     @Test
+    void letsOnlyTheExactWebhookPathThroughWithoutAKey() throws Exception {
+        ApiKeyFilter filter = filter(Map.of("backend", OLD_KEY));
+
+        assertThat(statusFor(filter, "/webhooks/razorpay", null)).isEqualTo(200);
+        for (String path : List.of("/webhooks/razorpay/", "/webhooks/razorpay/../../api/payments",
+                "/webhooks/razorpay;/api/payments", "/webhooks/other", "/api/payments")) {
+            assertThat(statusFor(filter, path, null)).as(path).isEqualTo(401);
+        }
+    }
+
+    @Test
     void refusesToStartWithAShortKeyWithoutRevealingIt() {
         assertThatThrownBy(() -> filter(Map.of("backend", "")))
                 .hasMessageContaining("'backend'");
@@ -47,11 +59,15 @@ class ApiKeyFilterTest {
     }
 
     private static ApiKeyFilter filter(Map<String, String> keys) {
-        return new ApiKeyFilter(new PaymentEngineProperties(null, null, null, null, null, keys), new ObjectMapper());
+        return new ApiKeyFilter(new PaymentEngineProperties(null, null, null, null, null, keys, null), new ObjectMapper());
     }
 
     private static int statusFor(ApiKeyFilter filter, String key) throws Exception {
-        var request = new MockHttpServletRequest("GET", "/anything");
+        return statusFor(filter, "/anything", key);
+    }
+
+    private static int statusFor(ApiKeyFilter filter, String path, String key) throws Exception {
+        var request = new MockHttpServletRequest("GET", path);
         if (key != null) {
             request.addHeader(ApiKeyFilter.HEADER, key);
         }

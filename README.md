@@ -32,6 +32,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | Data models and local infrastructure | Done |
 | Kafka producer and topic creation | Done |
 | REST API | Done |
+| Razorpay webhook | Done; not yet tried with a real Razorpay account |
 | API key authentication | Done |
 | `ledger-cg` | Done |
 | `notification-cg` | Email done; SMS is only logged until a provider is chosen |
@@ -47,7 +48,7 @@ INITIATED ──▶ PROCESSING ──┬──▶ SUCCESS ──┬──▶ REF
                            └──▶ FAILED
 ```
 
-A payment can have several refunds or disputes, for example two partial refunds.
+A payment can have several refunds or disputes, for example two partial refunds. With Razorpay, a `FAILED` payment can still become a `SUCCESS`, because the customer can try again or the bank can confirm late.
 
 ## Running locally
 
@@ -69,7 +70,7 @@ The payment endpoints return `202 Accepted` once Kafka has stored the event. Inv
 
 ### Authentication
 
-Every request, including WebSocket connections, needs an API key in the `X-API-Key` header. Without a valid one the answer is `401`.
+Every request, including WebSocket connections, needs an API key in the `X-API-Key` header. Without a valid one the answer is `401`. Only the [Razorpay webhook](#razorpay-webhook) works without a key; it checks a signature instead.
 
 - **Adding a client:** set `PAYMENTENGINE_APIKEYS_<CLIENT>` to at least 32 random characters, for example from `openssl rand -hex 32`, and restart. With no keys set, every request is rejected.
 - **Changing a key:** add the new one under a second name, move the client over, then remove the old one.
@@ -89,7 +90,7 @@ This publishes `PAYMENT_INITIATED` and returns the new `paymentId`. Each call cr
 
 ### Add an event to a payment
 
-This stands in for gateway callbacks until a real gateway is connected. It doesn't check that the payment exists or that the state change is allowed.
+For testing, and for gateways without a webhook of their own here. It doesn't check that the payment exists or that the state change is allowed.
 
 ```bash
 curl -X POST http://localhost:8080/api/payments/<paymentId>/events \
@@ -114,6 +115,28 @@ curl -X PUT http://localhost:8080/api/users/usr_1/contact \
 This replaces everything saved for the user, so leaving out `email` or `phone` removes it. At least one is required, and `phone` must be in international format. The response shows what is now saved.
 
 To remove a user's details, send `DELETE` to the same address. It returns `204`, even if nothing was saved.
+
+## Razorpay webhook
+
+Razorpay reports what happens to a payment to `POST /webhooks/razorpay`.
+
+| Razorpay event | Recorded as |
+|---|---|
+| `payment.authorized` | `PAYMENT_PROCESSING` |
+| `payment.captured` | `PAYMENT_SUCCESS` |
+| `payment.failed` | `PAYMENT_FAILED` |
+| `refund.processed` | `PAYMENT_REFUNDED` |
+| `payment.dispute.created` | `PAYMENT_DISPUTED` |
+
+To set it up:
+
+1. Create a secret with `openssl rand -hex 32` and set it as `PAYMENTENGINE_RAZORPAY_WEBHOOKSECRETS`. Without one, every webhook is rejected.
+2. In the Razorpay Dashboard, add a webhook with the address `https://<your domain>/webhooks/razorpay`, the same secret and the five events above.
+3. For each payment, first call `POST /api/payments`, then put the returned `paymentId` in the `notes` of the Razorpay payment, for example in the Checkout options: `notes: {paymentId: "pay_…"}`.
+
+- **Checks:** the payment must be in the ledger with the same amount and currency. If not, the webhook is acknowledged but only logged, because notes can be changed in the customer's browser. This also rules out partial payments, and fees added on top of the amount.
+- **Repeats:** Razorpay can send an event twice or out of order. Repeats are skipped. If the app can't store an event, it answers `503`, and Razorpay tries again for up to 24 hours.
+- **Changing the secret:** set the new and the old one, separated by a comma, and remove the old one after 24 hours.
 
 ## Notifications
 
@@ -178,6 +201,7 @@ src/main/java/com/paymentengine/
   notification/                     notification-cg: sends email and SMS
   producer/                         publishes events to Kafka
   reconciliation/                   reconciliation-cg: replays or records failures
+  webhook/                          receives payment updates from Razorpay
   websocket/                        websocket-cg: pushes live updates to clients
   model/                            events, database entities, dead-letter wrapper
 ```

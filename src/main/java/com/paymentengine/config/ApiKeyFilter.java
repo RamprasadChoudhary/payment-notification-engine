@@ -1,6 +1,7 @@
 package com.paymentengine.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.paymentengine.webhook.RazorpayWebhookController;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,7 +22,8 @@ import java.util.Map;
 
 /**
  * Lets a request through only if it has a known key in the X-API-Key header. Covers every path,
- * including WebSocket handshakes, so a new endpoint is protected without extra setup.
+ * including WebSocket handshakes, so a new endpoint is protected without extra setup. The one
+ * exception is the Razorpay webhook, which checks a signature instead.
  */
 @Slf4j
 @Component
@@ -51,6 +53,12 @@ public class ApiKeyFilter extends OncePerRequestFilter {
                 .map(key -> key.strip().getBytes(StandardCharsets.UTF_8))
                 .toList();
         this.objectMapper = objectMapper;
+    }
+
+    /** Compares the raw path, so no other spelling of a path can slip through as the webhook. */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().equals(request.getContextPath() + RazorpayWebhookController.PATH);
     }
 
     @Override
