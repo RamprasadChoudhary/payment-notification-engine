@@ -1,11 +1,14 @@
 package com.paymentengine.notification;
 
+import com.paymentengine.config.PaymentEngineProperties;
 import com.paymentengine.model.PaymentEvent;
 import com.paymentengine.model.UserContact;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -23,10 +26,17 @@ public class UserNotifier {
     private final UserContactRepository contacts;
     private final List<NotificationSender> senders;
     private final SentNotifications sent;
+    private final PaymentEngineProperties properties;
 
     /** Throws if any channel failed, after trying all of them. */
     public void notifyUser(PaymentEvent event) {
         if (isIncomplete(event) || !event.getEventType().isNotifiable()) {
+            return;
+        }
+        // Checked on every attempt, so it also covers events replayed after a long outage.
+        Duration maxAge = properties.notifications().maxAge();
+        if (event.getTimestamp().isBefore(Instant.now().minus(maxAge))) {
+            log.info("Skipped {} because it is older than {}", event.getIdempotencyKey(), maxAge);
             return;
         }
         UserContact contact = contacts.findById(event.getUserId()).orElse(null);
@@ -73,6 +83,7 @@ public class UserNotifier {
     /** ledger-cg already moves these events to payment.dlq, so there is no need to report them twice. */
     private static boolean isIncomplete(PaymentEvent event) {
         return event.getEventType() == null || event.getUserId() == null || event.getIdempotencyKey() == null
-                || event.getAmount() == null || event.getCurrency() == null || event.getPaymentId() == null;
+                || event.getAmount() == null || event.getCurrency() == null || event.getPaymentId() == null
+                || event.getTimestamp() == null;
     }
 }

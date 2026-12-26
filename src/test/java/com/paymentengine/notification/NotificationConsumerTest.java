@@ -30,6 +30,7 @@ import redis.embedded.RedisServer;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -125,6 +126,23 @@ class NotificationConsumerTest {
 
         assertThat(mailsTo("dup@example.com")).extracting(MimeMessage::getSubject)
                 .containsExactly("Payment successful", "Refund issued");
+    }
+
+    @Test
+    void skipsEventsOlderThanADay() {
+        contacts.save(new UserContact("usr_old", "old@example.com", null));
+        PaymentEvent tooOld = event("usr_old", PaymentEventType.PAYMENT_SUCCESS);
+        tooOld.setTimestamp(Instant.now().minus(Duration.ofHours(24).plusMinutes(1)));
+        PaymentEvent recentEnough = event("usr_old", PaymentEventType.PAYMENT_REFUNDED);
+        recentEnough.setTimestamp(Instant.now().minus(Duration.ofHours(23)));
+
+        // Same partition, so once the second is sent the first was processed.
+        producer.publish(tooOld);
+        producer.publish(recentEnough);
+        awaitSent("usr_old", PaymentEventType.PAYMENT_REFUNDED, "email");
+
+        assertThat(mailsTo("old@example.com")).extracting(MimeMessage::getSubject).containsExactly("Refund issued");
+        assertThat(unresolvedErrors("pay_usr_old")).isEmpty();
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.paymentengine.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -25,7 +26,8 @@ public record PaymentEngineProperties(Topics topics, Partitions partitions, Retr
     public record Retry(int maxAttempts, long initialIntervalMs, double multiplier) {
     }
 
-    public record Notifications(String emailFrom) {
+    /** Events older than maxAge are not notified. */
+    public record Notifications(String emailFrom, Duration maxAge) {
     }
 
     public record Websocket(List<String> allowedOrigins) {
