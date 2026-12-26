@@ -19,7 +19,7 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 - **Ordering:** events are keyed by `paymentId`, so all events for one payment stay in order on one partition.
 - **Duplicates:** Kafka can deliver a message more than once. Every event carries an `idempotencyKey` that consumers use to skip repeats.
 - **Failures:** an event that fails 3 times goes to `payment.dlq`, along with the error and the consumer group that gave up.
-  This isn't built yet. For now, `ledger-cg` retries database failures until they succeed, which holds up that partition. It logs and skips messages it can never store.
+  Retries wait 5 and then 10 seconds. Messages that can never succeed, such as invalid JSON, go there without retries.
 - **Audit trail:** the ledger is append-only. Rows are never updated or deleted.
 
 ## Status
@@ -32,7 +32,8 @@ Client ──▶ REST API ──▶ Kafka: payment.events ──┬──▶ led
 | `ledger-cg` | Done |
 | `notification-cg` | Planned |
 | `websocket-cg` | Planned |
-| Retries, dead-letter queue and `reconciliation-cg` | Planned |
+| Retries and dead-letter queue | Done |
+| `reconciliation-cg` | Planned |
 
 ## Payment states
 
@@ -91,6 +92,15 @@ mvn test
 
 The tests start their own Kafka broker and PostgreSQL, so Docker isn't needed.
 
+## Inspecting failed messages
+
+```bash
+docker exec payment-kafka kafka-console-consumer \
+  --bootstrap-server localhost:9092 --topic payment.dlq --from-beginning
+```
+
+Each message holds the original event, the consumer group that failed, the error and the number of attempts. Nothing replays them automatically yet; that is the job of `reconciliation-cg`. Until then, an event that `ledger-cg` gave up on is missing from the ledger.
+
 ## Project layout
 
 ```
@@ -99,6 +109,7 @@ src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/java/com/paymentengine/
   api/                              REST endpoints and request validation
   config/                           typed settings, topic creation
+  dlq/                              moves failed messages to payment.dlq
   ledger/                           ledger-cg: writes events to PostgreSQL
   producer/                         publishes events to Kafka
   model/                            event, ledger entity, dead-letter wrapper

@@ -1,13 +1,12 @@
 package com.paymentengine.config;
 
-import lombok.extern.slf4j.Slf4j;
+import com.paymentengine.dlq.DeadLetterPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.listener.DefaultErrorHandler;
-import org.springframework.util.backoff.ExponentialBackOff;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 
-@Slf4j
 @Configuration
 public class KafkaConsumerConfig {
 
@@ -15,22 +14,21 @@ public class KafkaConsumerConfig {
     private static final long MAX_RETRY_INTERVAL_MS = 60_000;
 
     /**
-     * Until payment.dlq is in place, there is nowhere to park a failed event:
-     *  - Failures that may clear up (e.g. database down) are retried until they succeed.
-     *    This holds up the partition, but no event is lost.
-     *  - Messages that can never succeed (unreadable or missing required data) are logged
-     *    with their position in Kafka and skipped, so they don't block the partition forever.
+     * Applies to every consumer group. A failed message is retried in place, so later events
+     * for the same payment wait for it, then moved to payment.dlq. Messages that can never
+     * succeed (unreadable or missing required data) go there without retries.
      */
     @Bean
-    DefaultErrorHandler kafkaErrorHandler(PaymentEngineProperties properties) {
-        ExponentialBackOff backOff = new ExponentialBackOff(
-                properties.retry().initialIntervalMs(), properties.retry().multiplier());
+    DefaultErrorHandler kafkaErrorHandler(PaymentEngineProperties properties, DeadLetterPublisher deadLetters) {
+        PaymentEngineProperties.Retry retry = properties.retry();
+        // The first attempt is not a retry.
+        var backOff = new ExponentialBackOffWithMaxRetries(retry.maxAttempts() - 1);
+        backOff.setInitialInterval(retry.initialIntervalMs());
+        backOff.setMultiplier(retry.multiplier());
         backOff.setMaxInterval(MAX_RETRY_INTERVAL_MS);
 
-        DefaultErrorHandler handler = new DefaultErrorHandler(
-                (record, e) -> log.error("Skipped unprocessable message at {}-{}@{}",
-                        record.topic(), record.partition(), record.offset(), e),
-                backOff);
+        DefaultErrorHandler handler = new DefaultErrorHandler(deadLetters, backOff);
+        handler.setRetryListeners(deadLetters);
         handler.addNotRetryableExceptions(DataIntegrityViolationException.class);
         return handler;
     }

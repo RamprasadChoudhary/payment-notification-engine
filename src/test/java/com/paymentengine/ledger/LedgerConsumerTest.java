@@ -92,9 +92,9 @@ class LedgerConsumerTest {
     }
 
     @Test
-    void retriesUntilTheDatabaseRecovers() {
+    void retriesWhenTheDatabaseFailsBriefly() {
         var down = new TransientDataAccessResourceException("database down");
-        doThrow(down, down, down, down).doCallRealMethod().when(repository).append(any());
+        doThrow(down, down).doCallRealMethod().when(repository).append(any());
 
         producer.publish(event("pay_retry", PaymentEventType.PAYMENT_SUCCESS, null));
 
