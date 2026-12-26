@@ -1,0 +1,4 @@
+# Send only what the build needs, so no local file can end up in the image
+*
+!pom.xml
+!src/main

@@ -64,6 +64,36 @@ The credentials in `docker-compose.yml` and `application.yml` are for local deve
 
 To call the app from another terminal, set `PAYMENTENGINE_APIKEYS_LOCAL` there to the same value.
 
+## Running in production
+
+```bash
+docker build -t payment-notification-engine .
+docker run --env-file prod.env -p 8080:8080 payment-notification-engine
+```
+
+The image uses the `prod` profile, which takes its settings from environment variables. If a required one is missing, the app stops and names it. Keep the values in your host's secret store, not in this repository.
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `DATABASE_JDBC_URL` | Yes | For example `jdbc:postgresql://<host>:5432/<database>?sslmode=require`. Hosts often show it as `postgres://…`, which doesn't work here |
+| `DATABASE_USERNAME`, `DATABASE_PASSWORD` | Yes | |
+| `KAFKA_BOOTSTRAP_SERVERS` | Yes | |
+| `KAFKA_SASL_JAAS_CONFIG` | With a Kafka login | For example `org.apache.kafka.common.security.plain.PlainLoginModule required username="…" password="…";` |
+| `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_MECHANISM` | No | `SASL_SSL` and `PLAIN` by default |
+| `REDIS_HOST` | Yes | |
+| `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD` | No | Port 6379 and no login by default |
+| `REDIS_SSL` | No | `true` by default |
+| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Yes | The server must support STARTTLS |
+| `MAIL_PORT` | No | 587 by default |
+| `EMAIL_FROM` | Yes | The sender address, which your mail provider must accept |
+| `PAYMENTENGINE_APIKEYS_<CLIENT>` | For API access | See [Authentication](#authentication) |
+| `PAYMENTENGINE_RAZORPAY_WEBHOOKSECRETS` | For Razorpay | See [Razorpay webhook](#razorpay-webhook) |
+| `PORT` | No | 8080 by default |
+
+- **HTTPS:** the app serves plain HTTP, so put it behind your host's HTTPS proxy.
+- **Health checks:** use a TCP check on the port. HTTP checks get a `401`, because every path needs an API key.
+- **Database tables:** the app creates and extends them at startup, so its database user needs permission to do that.
+
 ## API
 
 The payment endpoints return `202 Accepted` once Kafka has stored the event. Invalid input returns `400` with the reasons, and `503` means Kafka or the database is unavailable, so try again later.
@@ -191,8 +221,10 @@ docker exec payment-postgres psql -U payment_user -d payment_engine \
 ## Project layout
 
 ```
+Dockerfile                          production image
 docker-compose.yml                  local Kafka, Redis, PostgreSQL and Mailpit
 src/main/resources/application.yml  app settings, topic names, retry policy
+src/main/resources/application-prod.yml  settings from environment variables
 src/main/java/com/paymentengine/
   api/                              REST endpoints and request validation
   config/                           typed settings, API keys, topic creation
