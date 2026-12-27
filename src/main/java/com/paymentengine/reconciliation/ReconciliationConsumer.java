@@ -2,9 +2,8 @@ package com.paymentengine.reconciliation;
 
 import com.paymentengine.dlq.DeadLetterPublisher;
 import com.paymentengine.ledger.LedgerConsumer;
-import com.paymentengine.ledger.LedgerRepository;
+import com.paymentengine.ledger.LedgerWriter;
 import com.paymentengine.model.DlqEnvelope;
-import com.paymentengine.model.PaymentLedger;
 import com.paymentengine.notification.NotificationConsumer;
 import com.paymentengine.notification.UserNotifier;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +26,7 @@ import org.springframework.transaction.TransactionException;
 @RequiredArgsConstructor
 public class ReconciliationConsumer {
 
-    private final LedgerRepository ledger;
+    private final LedgerWriter ledger;
     private final UserNotifier notifier;
     private final UnresolvedFailureRepository unresolvedFailures;
 
@@ -79,9 +78,8 @@ public class ReconciliationConsumer {
 
     private boolean replayLedgerWrite(DlqEnvelope envelope) {
         try {
-            boolean added = ledger.append(PaymentLedger.fromEvent(envelope.getOriginalEvent()));
-            log.info("Replayed {} into the ledger{}", envelope.getOriginalEvent().getIdempotencyKey(),
-                    added ? "" : " (it was already there)");
+            ledger.write(envelope.getOriginalEvent());
+            log.info("Replayed the ledger write for {}", envelope.getOriginalEvent().getIdempotencyKey());
             return true;
         } catch (DataIntegrityViolationException e) {
             log.warn("The ledger rejected a replayed event", e);
