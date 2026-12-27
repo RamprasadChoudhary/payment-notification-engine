@@ -48,7 +48,7 @@ flowchart LR
 |---|---|
 | Java 17, Spring Boot 3.3 | The application |
 | Apache Kafka | Stores events and delivers them to every consumer |
-| PostgreSQL 16 | Ledger, user contacts, failures that need a person |
+| PostgreSQL 16 | Ledger, user contacts, double payments, failures that need a person |
 | Redis 7 | Remembering sent notifications; passing live updates between app instances |
 | SMTP server | Email. Locally this is Mailpit, which catches everything |
 
@@ -220,7 +220,11 @@ If you run several copies of the app, Kafka splits the partitions between them. 
 
 [LedgerConsumer](../src/main/java/com/paymentengine/ledger/LedgerConsumer.java) writes one row to `payment_ledger` per event. Rows are only ever added, never changed or deleted, so the table shows the full history of each payment.
 
-A unique constraint on the idempotency key makes repeats harmless: `INSERT … ON CONFLICT DO NOTHING` skips them without an error. Events with missing required fields are refused by the table's `NOT NULL` rules and go to `payment.dlq`.
+A unique constraint on the idempotency key makes repeats harmless: `INSERT … ON CONFLICT DO NOTHING` skips them without an error. [LedgerWriter](../src/main/java/com/paymentengine/ledger/LedgerWriter.java) then checks one special case.
+
+**Double payments.** A second `PAYMENT_SUCCESS` for the same payment, but with a different provider transaction, means the customer paid twice. It is saved to `duplicate_payment` and logged as `Needs a refund`. Nothing is refunded automatically, and the user gets no message about it. This is checked here rather than in the webhook, because two payments can arrive before the first is in the ledger. The README has the [query for open refunds](../README.md#finding-double-payments).
+
+Events with missing required fields are refused by the table's `NOT NULL` rules and go to `payment.dlq`.
 
 ### 4.2 `notification-cg`: telling the user
 
@@ -296,7 +300,7 @@ The app needs PostgreSQL to **start**, because it checks the tables first.
 
 ### Finding failures
 
-Rows in `unresolved_failure` need a person. Nothing sends an alert, so check the table regularly or watch the log for `Needs attention`. The README has the [query](../README.md#inspecting-failed-messages).
+Rows in `unresolved_failure` and `duplicate_payment` need a person. Nothing sends an alert, so check the tables regularly or watch the log for `Needs attention` and `Needs a refund`. The README has the [query](../README.md#inspecting-failed-messages).
 
 ## 6. Data storage
 
@@ -308,6 +312,7 @@ Flyway creates the tables from [db/migration](../src/main/resources/db/migration
 |---|---|---|
 | `payment_ledger` | One row per event | Unique `idempotency_key` and `event_id` |
 | `user_contact` | Email and phone per user | `user_id` is the primary key |
+| `duplicate_payment` | Second payments that need a refund | Unique provider and transaction ID |
 | `unresolved_failure` | Failures for a person, with the full event as JSON | Unique topic, partition, offset and consumer group |
 | `flyway_schema_history` | Which migrations have run | Managed by Flyway |
 
@@ -370,7 +375,7 @@ Security in short:
 
 **Payments**
 
-- If a customer pays twice for one `paymentId`, the second success looks like a repeat and is skipped. It appears only in Razorpay.
+- Double payments are recorded, but a person has to refund them.
 - Only the first failed attempt of a payment is recorded.
 - Partial payments, and fees added on top for the customer, are ignored because the amount differs.
 - Failed refunds and the outcome of disputes are not tracked.

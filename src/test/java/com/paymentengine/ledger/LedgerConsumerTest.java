@@ -89,6 +89,25 @@ class LedgerConsumerTest {
     }
 
     @Test
+    void recordsASecondPaymentForARefundOnlyOnce() {
+        PaymentEvent second = success("pay_twice", "txn_2");
+        producer.publish(success("pay_twice", "txn_1"));
+        producer.publish(success("pay_twice", "txn_1"));
+        producer.publish(success("pay_twice", null));
+        producer.publish(second);
+        producer.publish(second);
+        // Same partition, so once this row exists the events before it were processed.
+        producer.publish(event("pay_twice", PaymentEventType.PAYMENT_REFUNDED, "rfnd_1"));
+        awaitTypes("pay_twice", "PAYMENT_SUCCESS", "PAYMENT_REFUNDED");
+
+        Map<String, Object> row = jdbcClient.sql("SELECT * FROM duplicate_payment WHERE payment_id = 'pay_twice'")
+                .query().singleRow();
+        assertThat(row).containsEntry("gateway_txn_id", "txn_2").containsEntry("first_gateway_txn_id", "txn_1")
+                .containsEntry("user_id", "usr_1").containsEntry("currency", "INR");
+        assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo("1500.50");
+    }
+
+    @Test
     void unprocessableMessagesDoNotBlockThePartition() throws Exception {
         var factory = new DefaultKafkaProducerFactory<>(
                 KafkaTestUtils.producerProps(broker), new StringSerializer(), new StringSerializer());
@@ -121,6 +140,11 @@ class LedgerConsumerTest {
                     .param(paymentId).query(String.class).list();
             assertThat(recorded).containsExactly(types);
         });
+    }
+
+    private static PaymentEvent success(String paymentId, String gatewayTxnId) {
+        return PaymentEvent.of(paymentId, "usr_1", new BigDecimal("1500.50"), "INR",
+                PaymentEventType.PAYMENT_SUCCESS, "razorpay", gatewayTxnId, null, null);
     }
 
     private static PaymentEvent event(String paymentId, PaymentEventType type, String referenceId) {

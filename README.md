@@ -226,6 +226,22 @@ docker exec payment-postgres psql -U payment_user -d payment_engine \
   -c "SELECT id, recorded_at, failed_consumer_group, error_code, envelope FROM unresolved_failure ORDER BY id"
 ```
 
+## Finding double payments
+
+If a customer pays twice for the same `paymentId`, the ledger keeps the first success and the second goes to `duplicate_payment`. The app logs `Needs a refund` but doesn't refund anything itself. To list those not fully refunded yet:
+
+```bash
+docker exec payment-postgres psql -U payment_user -d payment_engine -c "
+  SELECT d.payment_id, d.user_id, d.amount, d.currency, d.gateway, d.gateway_txn_id, d.recorded_at
+  FROM duplicate_payment d
+  WHERE d.amount > (SELECT coalesce(sum(r.amount), 0) FROM payment_ledger r
+                    WHERE r.event_type = 'PAYMENT_REFUNDED'
+                      AND r.gateway = d.gateway AND r.gateway_txn_id = d.gateway_txn_id)
+  ORDER BY d.id"
+```
+
+Refund the `gateway_txn_id` shown, for example in the Razorpay Dashboard. It leaves this list once Razorpay reports the refund.
+
 ## Project layout
 
 ```

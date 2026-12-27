@@ -73,6 +73,20 @@ class ReconciliationConsumerTest {
     }
 
     @Test
+    void replaysNoticeASecondPayment() throws Exception {
+        for (String txn : List.of("txn_1", "txn_2")) {
+            DlqEnvelope failed = envelope(txn.hashCode(), "database down");
+            failed.setOriginalEvent(PaymentEvent.of("pay_twice", "usr_1", new BigDecimal("10.00"), "INR",
+                    PaymentEventType.PAYMENT_SUCCESS, "razorpay", txn, null, null));
+            deadLetters.send("payment.dlq", "pay_twice", failed).get();
+        }
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(jdbcClient
+                .sql("SELECT gateway_txn_id FROM duplicate_payment WHERE payment_id = 'pay_twice'")
+                .query(String.class).list()).containsExactly("txn_2"));
+    }
+
+    @Test
     void recordsUnreadableMessagesAndSurvivesBadDeadLetters() throws Exception {
         // Same key, so the bad dead letters come first on the same partition.
         sendRaw("payment.dlq", "pay_bad", "not an envelope");
