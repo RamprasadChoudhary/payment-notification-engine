@@ -15,7 +15,7 @@ public class ProductionSettings implements ApplicationContextInitializer<Configu
             "DATABASE_JDBC_URL", "DATABASE_USERNAME", "DATABASE_PASSWORD",
             "REDIS_HOST",
             "MAIL_HOST", "MAIL_USERNAME", "MAIL_PASSWORD",
-            "EMAIL_FROM"};
+            "EMAIL_FROM", "ALERT_EMAIL_TO"};
 
     @Override
     public void initialize(ConfigurableApplicationContext context) {

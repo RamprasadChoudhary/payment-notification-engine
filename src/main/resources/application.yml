@@ -93,6 +93,11 @@ payment-engine:
     email-from: payments@example.com
     # Users are not told about events older than this, e.g. on the first run or after a long outage
     max-age: 24h
+  alerts:
+    # Who is told about double payments and failed events. Empty turns this off
+    email-to: alerts@example.com
+    # At most one email in this time (ISO format: PT15M is 15 minutes)
+    interval: PT15M
   websocket:
     # Websites allowed to connect besides this app's own, e.g. ["http://localhost:3000"]
     allowed-origins: []

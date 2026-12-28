@@ -56,4 +56,8 @@ public class UnresolvedFailure {
 
     @Column(name = "recorded_at", nullable = false)
     private Instant recordedAt;
+
+    /** When a person was told about it by email. Null means not yet. */
+    @Column(name = "alerted_at")
+    private Instant alertedAt;
 }

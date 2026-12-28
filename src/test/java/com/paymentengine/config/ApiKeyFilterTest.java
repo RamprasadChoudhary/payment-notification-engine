@@ -59,7 +59,7 @@ class ApiKeyFilterTest {
     }
 
     private static ApiKeyFilter filter(Map<String, String> keys) {
-        return new ApiKeyFilter(new PaymentEngineProperties(null, null, null, null, null, keys, null), new ObjectMapper());
+        return new ApiKeyFilter(new PaymentEngineProperties(null, null, null, null, null, keys, null, null), new ObjectMapper());
     }
 
     private static int statusFor(ApiKeyFilter filter, String key) throws Exception {
