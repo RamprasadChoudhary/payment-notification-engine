@@ -10,7 +10,7 @@ import java.util.Map;
 @ConfigurationProperties("payment-engine")
 public record PaymentEngineProperties(Topics topics, Partitions partitions, Retry retry,
                                       Notifications notifications, Websocket websocket,
-                                      Map<String, String> apiKeys, Razorpay razorpay) {
+                                      Map<String, String> apiKeys, Razorpay razorpay, Alerts alerts) {
 
     /** apiKeys maps a client name to its key. Missing means that no client may call the API. */
     public PaymentEngineProperties {
@@ -37,6 +37,10 @@ public record PaymentEngineProperties(Topics topics, Partitions partitions, Retr
         public Razorpay {
             webhookSecrets = webhookSecrets == null ? List.of() : List.copyOf(webhookSecrets);
         }
+    }
+
+    /** Where problems that need a person are reported. Empty means nowhere. */
+    public record Alerts(String emailTo) {
     }
 
     public record Websocket(List<String> allowedOrigins) {

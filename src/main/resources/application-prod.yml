@@ -41,3 +41,5 @@ server:
 payment-engine:
   notifications:
     email-from: ${EMAIL_FROM}
+  alerts:
+    email-to: ${ALERT_EMAIL_TO}

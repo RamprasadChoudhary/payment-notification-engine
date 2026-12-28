@@ -88,6 +88,7 @@ The image uses the `prod` profile, which takes its settings from environment var
 | `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Yes | The server must support STARTTLS |
 | `MAIL_PORT` | No | 587 by default |
 | `EMAIL_FROM` | Yes | The sender address, which your mail provider must accept |
+| `ALERT_EMAIL_TO` | Yes | Who is told about [problems that need a person](#alerts) |
 | `PAYMENTENGINE_APIKEYS_<CLIENT>` | For API access | See [Authentication](#authentication) |
 | `PAYMENTENGINE_RAZORPAY_WEBHOOKSECRETS` | For Razorpay | See [Razorpay webhook](#razorpay-webhook) |
 | `PORT` | No | 8080 by default |
@@ -212,6 +213,12 @@ The tests start their own Kafka, PostgreSQL, Redis and mail servers, so Docker i
 
 GitHub Actions runs them on every pull request and on every push to `main`, and checks that the Docker image builds and starts.
 
+## Alerts
+
+When a customer has paid twice, or an event could not be processed or repaired, the app emails `payment-engine.alerts.email-to` (`ALERT_EMAIL_TO` in production). It checks every 15 minutes and puts everything new in one email. Each problem is reported once, without reminders. If the mail server is down, the app tries again every 15 minutes.
+
+Locally, these emails go to Mailpit too. The next two sections show how to look up the details.
+
 ## Inspecting failed messages
 
 ```bash
@@ -252,6 +259,7 @@ src/main/resources/application.yml  app settings, topic names, retry policy
 src/main/resources/application-prod.yml  settings from environment variables
 src/main/resources/db/migration/    database changes, applied in order
 src/main/java/com/paymentengine/
+  alert/                            emails a person about problems
   api/                              REST endpoints and request validation
   config/                           typed settings, API keys, topic creation
   dlq/                              moves failed messages to payment.dlq

@@ -300,7 +300,14 @@ The app needs PostgreSQL to **start**, because it checks the tables first.
 
 ### Finding failures
 
-Rows in `unresolved_failure` and `duplicate_payment` need a person. Nothing sends an alert, so check the tables regularly or watch the log for `Needs attention` and `Needs a refund`. The README has the [query](../README.md#inspecting-failed-messages).
+Rows in `unresolved_failure` and `duplicate_payment` need a person. [AlertMailer](../src/main/java/com/paymentengine/alert/AlertMailer.java) checks both tables every 15 minutes and emails everything new to one address:
+
+- **One email per run**, with counts per kind of failure and up to 20 double payments, so an outage does not cause a flood.
+- **Reported once.** It fills the `alerted_at` column and sends the email in one transaction. If sending fails, the column stays empty and the next run tries again. A crash right after sending can repeat an alert.
+- **Safe with several copies of the app**, because the update locks the rows.
+- **No personal data:** user IDs and error texts are left out.
+
+The app has no other way to raise an alert. If the mail server stays down, or the app itself is, nobody is told. The README has the [query](../README.md#inspecting-failed-messages).
 
 ## 6. Data storage
 
@@ -350,6 +357,7 @@ Settings you may want to change, all under `payment-engine`:
 | `retry.max-attempts` | 3 | Attempts before an event goes to `payment.dlq` |
 | `retry.initial-interval-ms`, `retry.multiplier` | 5000, 2.0 | Waiting time between attempts |
 | `notifications.max-age` | 24h | Older events are not notified |
+| `alerts.email-to`, `alerts.interval` | Local test address, 15 minutes | Who is told about problems, and how often at most |
 | `partitions.payment-events` | 12 | Used when the topic is created, and to add partitions later. Adding some can break the order of payments in progress |
 
 Security in short:
@@ -375,7 +383,7 @@ Security in short:
 
 **Payments**
 
-- Double payments are recorded, but a person has to refund them.
+- Double payments are recorded and reported by email, but a person has to refund them.
 - Only the first failed attempt of a payment is recorded.
 - Partial payments, and fees added on top for the customer, are ignored because the amount differs.
 - Failed refunds and the outcome of disputes are not tracked.
@@ -388,7 +396,7 @@ Security in short:
 
 **Operation**
 
-- There are no metrics, alerts or HTTP health check. Hosts have to use a TCP check.
+- Alerts go out by email only, once per problem. There are no metrics and no HTTP health check. Hosts have to use a TCP check.
 - There is no limit on the number of requests per client.
 
 ## 10. Common changes
